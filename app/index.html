@@ -58,8 +58,10 @@ async function version(v){
  if(v===current||loading||!current)return;loading=true;
  try{await download();ready=true}catch(e){console.warn(e)}finally{loading=false}
 }
-// Recharge dès que personne ne tape ; les brouillons sont déjà enregistrés.
-setInterval(()=>{if(ready&&(document.hidden||Date.now()-touched>20000)&&!document.querySelector("dialog[open]")){ready=false;location.reload()}},3000);
+// Nouvelle version prête : l'outil affiche un bandeau, l'utilisateur l'installe d'un clic. Sans réponse, elle s'installe seule après un jour.
+let since=0;
+window.FacturationMaj={prete:()=>ready,installer:()=>location.reload()};
+setInterval(()=>{if(!ready)return;since||=Date.now();if(Date.now()-since>864e5&&(document.hidden||Date.now()-touched>20000)&&!document.querySelector("dialog[open]")){ready=false;location.reload()}},3000);
 window.appTouched=()=>{touched=Date.now()};
 function show(html,v){
  current=v;
