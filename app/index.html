@@ -1,18 +1,21 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>Connexion</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Facturation"><meta name="theme-color" content="#204d3d">
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f5ef;color:#252c27;font:15px/1.5 "Segoe UI",Arial,sans-serif}main{width:min(360px,88vw)}img{width:84px;border-radius:18px;display:block;margin:0 auto 14px}h1{font:normal 27px Georgia,serif;text-align:center;margin:0 0 6px}p{color:#666b62;font-size:14px;text-align:center;margin:0 0 18px;white-space:pre-line}textarea{width:100%;box-sizing:border-box;border:1px solid #dcdad0;border-radius:9px;padding:12px;font:16px monospace;height:84px;resize:none}button{width:100%;border:0;border-radius:9px;background:#204d3d;color:#fff;font:600 16px Arial;padding:14px;margin-top:10px;cursor:pointer}[hidden]{display:none}</style></head>
-<body><main><img src="icon.png" alt=""><h1>Connexion</h1><p id="msg">Chargement…</p><form id="pair" hidden><textarea id="code" placeholder="Code de connexion" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea><button>Connecter cet appareil</button></form></main>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f5ef;color:#252c27;font:15px/1.5 "Segoe UI",Arial,sans-serif}main{width:min(360px,88vw)}img{width:84px;border-radius:18px;display:block;margin:0 auto 14px}h1{font:normal 27px Georgia,serif;text-align:center;margin:0 0 6px}p{color:#666b62;font-size:14px;text-align:center;margin:0 0 18px;white-space:pre-line}input{width:100%;box-sizing:border-box;border:1px solid #dcdad0;border-radius:9px;padding:13px;font:16px Arial}#num{display:block;text-align:center;font:700 34px Consolas,Menlo,monospace;letter-spacing:.15em}#cancel{background:none;color:#666b62;font-weight:400;font-size:13px}button i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e41e3f;margin-right:9px;box-shadow:0 0 0 2px #ffffff55}button{width:100%;border:0;border-radius:9px;background:#204d3d;color:#fff;font:600 16px Arial;padding:14px;margin-top:10px;cursor:pointer}[hidden]{display:none}</style></head>
+<body><main><img src="icon.png" alt=""><h1>Connexion</h1><p id="msg">Chargement…</p><form id="pair" hidden><input id="name" maxlength="30" aria-label="Nom de cette machine" autocomplete="off"><button><i></i>Se connecter</button></form><div id="wait" hidden><b id="num"></b><button id="cancel" type="button">Annuler la demande</button></div></main>
 <script>
 (()=>{
 "use strict";
 const $=id=>document.getElementById(id),LINK="facturation.lien",say=t=>{if($("msg"))$("msg").textContent=t};
 const store=caches.open("facturation-appli");
 let link=null;try{link=JSON.parse(localStorage.getItem(LINK))}catch{}
-function readCode(t){try{const o=JSON.parse(atob(t.trim().split("#").pop().replace(/\s/g,"").replaceAll("-","+").replaceAll("_","/")));return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(o.u)&&typeof o.k==="string"||new URL(o.u).hostname==="localhost"?{u:o.u,k:o.k}:null}catch{return null}}
+const URL_NET="https://script.google.com/macros/s/AKfycbzR5B4ZQkpfd59exJFmHb-p42TaJB8SC_-TXQ9R3lMEk_Nm9r6O3YwL-6rlulfM2lCh/exec",POST="MDHN.Facturation.poste";
+const ua=navigator.userAgent,type=/iPhone/.test(ua)?"iPhone":/iPad/.test(ua)||/Macintosh/.test(ua)&&navigator.maxTouchPoints>1?"iPad":/Android/.test(ua)?"Android":/Macintosh/.test(ua)?"Mac":/Windows/.test(ua)?"Windows":"Autre";
+const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,"0")).join(""),keep=()=>localStorage.setItem(LINK,JSON.stringify(link)),drop=()=>{localStorage.removeItem(LINK);link=null};
+function post(){try{const d=JSON.parse(localStorage.getItem(POST));if(d?.id&&d?.name)return d}catch{}return {id:Array.from(crypto.getRandomValues(new Uint8Array(5)),b=>(b%36).toString(36)).join(""),name:type==="Windows"?"PC Windows":type==="Autre"?"Poste":type}}
 async function call(body){
  const stop=new AbortController(),t=setTimeout(()=>stop.abort(),60000);
- try{const r=await fetch(link.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({...body,key:link.k}),signal:stop.signal}),o=await r.json();if(o.error)throw Object.assign(Error(o.error==="cle"?"Code de connexion refusé.":o.error),{refused:o.error==="cle"});return o}finally{clearTimeout(t)}
+ try{const r=await fetch(link.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:link.k,...body}),signal:stop.signal}),o=await r.json();if(o.error)throw Object.assign(Error(o.error==="cle"?"Cette machine n’est plus connectée au réseau.":o.error==="retiree"?"Cette machine a été retirée du réseau.":o.error),{refused:["cle","retiree"].includes(o.error),out:o.error==="retiree"});return o}finally{clearTimeout(t)}
 }
 /* Le dossier « Donnees partagees » du Drive, présenté comme un dossier local. */
 const files=new Map();
@@ -21,15 +24,17 @@ const handle=name=>({name,kind:"file",
  async createWritable(){let text="";return {write:async t=>{text+=t},close:async()=>{const r=await call({op:"write",name,text});files.set(name,{m:r.m,s:r.s,t:text})},abort:async()=>{}}}});
 async function refresh(){
  const known={};for(const [n,f] of files)known[n]=f.m+":"+f.s;
- const o=await call({op:"sync",known});for(const n of files.keys())if(!o.files[n])files.delete(n);
+ let o;try{o=await call({op:"sync",known})}catch(e){if(e.refused)await leave(e);throw e}for(const n of files.keys())if(!o.files[n])files.delete(n);
  for(const n in o.files){const [m,s]=o.files[n],f=files.get(n);if(n in o.changed)files.set(n,{m,s,t:o.changed[n]});else if(f){f.m=m;f.s=s}}
  if(o.app)version(o.app)
 }
+// Retirée par le super admin : les données gardées sur la machine sont effacées.
+async function leave(e){if(e.out){for(const k of Object.keys(localStorage))if(k.startsWith("MDHN.Facturation.v"))localStorage.removeItem(k);await caches.delete("facturation-appli")}drop();location.reload()}
 window.FacturationDrive={name:"Donnees partagees",kind:"directory",
  async *entries(){await refresh();for(const n of [...files.keys()])yield [n,handle(n)]},
  async *keys(){for await(const [n] of this.entries())yield n},
  async getFileHandle(n,o){if(!o?.create&&!files.has(n))throw new DOMException("","NotFoundError");return handle(n)},
- pairing:()=>btoa(JSON.stringify(link)),forget(){localStorage.removeItem(LINK);location.replace(location.pathname)}};
+ call,forget(){drop();location.replace(location.pathname)}};
 /* Version de l'outil : celle du Drive, gardée ici pour ouvrir vite et hors connexion. */
 let current="",loading=false,touched=Date.now(),ready=false;
 async function download(){const o=await call({op:"app"});if(!/<!doctype html>/i.test(o.html.slice(0,60))||!o.html.includes("FacturationStore")||!o.html.trimEnd().endsWith("</html>"))throw Error("Fichier incomplet dans le Drive.");await (await store).put("outil",new Response(o.html,{headers:{"x-version":o.version}}));return o}
@@ -47,13 +52,26 @@ function show(html,v){
  for(const e of ["pointerdown","keydown","input"])addEventListener(e,window.appTouched,true)
 }
 async function start(){
+ if(link.p)return waiting();
+ if(!link.v2)try{const d=post(),fresh=hex(32);await call({op:"upgrade",id:d.id,name:d.name,type,fresh});link={u:URL_NET,k:fresh,v2:1};keep()}catch(e){if(e.refused||e.message==="identifiant"){drop();return ask("")}}
  const saved=await (await store).match("outil").catch(()=>null);
  if(saved)return show(await saved.text(),saved.headers.get("x-version"));
  say("Premier chargement de l’outil…");
- try{const o=await download();show(o.html,o.version)}catch(e){if(e.refused){localStorage.removeItem(LINK);link=null;ask(e.message)}else{say("Connexion au Drive impossible pour l’instant.\n"+(e.message||""));setTimeout(start,8000)}}
+ try{const o=await download();show(o.html,o.version)}catch(e){if(e.refused){drop();ask(e.message)}else{say("Connexion au Drive impossible pour l’instant.\n"+(e.message||""));setTimeout(start,8000)}}
 }
-function ask(note){say((note?note+"\n":"")+"Collez votre code de connexion.");$("pair").hidden=false;
- $("pair").onsubmit=e=>{e.preventDefault();const c=readCode($("code").value);if(!c){say("Ce code n’est pas valide. Copiez-le en entier.");return}link=c;localStorage.setItem(LINK,JSON.stringify(c));$("pair").hidden=true;start()}}
+function ask(note){
+ const d=post();say(note||"Cette machine n’est pas connectée au réseau. Envoyez une demande au super admin.");$("wait").hidden=true;$("pair").hidden=false;$("name").value=d.name;
+ $("pair").onsubmit=async e=>{e.preventDefault();const b=$("pair").querySelector("button");b.disabled=true;d.name=$("name").value.trim()||d.name;
+  link={u:URL_NET,k:hex(32),v2:1,p:1};
+  try{let o;try{o=await call({op:"join",id:d.id,name:d.name,type})}catch(x){if(x.message!=="identifiant")throw x;d.id=hex(4).slice(0,7);o=await call({op:"join",id:d.id,name:d.name,type})}
+   link.c=o.code;localStorage.setItem(POST,JSON.stringify({id:d.id,name:d.name}));keep();waiting()}catch(x){link=null;say("Demande non envoyée. "+x.message)}finally{b.disabled=false}}
+}
+let poll=0;
+function waiting(){
+ $("pair").hidden=true;$("wait").hidden=false;$("num").textContent=link.c;say("Demande envoyée au super admin.\nDonnez-lui ce numéro s’il veut vérifier que c’est bien vous.");
+ $("cancel").onclick=()=>{clearTimeout(poll);drop();ask("")};
+ const look=async()=>{try{const o=await call({op:"state"});if(!link)return;if(o.status==="acceptee"){delete link.p;keep();$("wait").hidden=true;return start()}if(o.status!=="attente"){drop();return ask(o.status==="refusee"?"Votre demande a été refusée par le super admin.":"Cette demande n’est plus valable. Vous pouvez en envoyer une autre.")}}catch{}poll=setTimeout(look,5000)};look()
+}
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 navigator.storage?.persist?.();
 link?start():ask("")
