@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>Connexion</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Facturation"><meta name="theme-color" content="#204d3d">
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f5ef;color:#252c27;font:15px/1.5 "Segoe UI",Arial,sans-serif}main{width:min(360px,88vw)}img{width:84px;border-radius:18px;display:block;margin:0 auto 14px}h1{font:normal 27px Georgia,serif;text-align:center;margin:0 0 6px}p{color:#666b62;font-size:14px;text-align:center;margin:0 0 18px;white-space:pre-line}input{width:100%;box-sizing:border-box;border:1px solid #dcdad0;border-radius:9px;padding:13px;font:16px Arial}#num{display:block;text-align:center;font:700 34px Consolas,Menlo,monospace;letter-spacing:.15em}#pin{margin-top:10px}#cancel,#mine{background:none;color:#666b62;font-weight:400;font-size:13px}button i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e41e3f;margin-right:9px;box-shadow:0 0 0 2px #ffffff55}button{width:100%;border:0;border-radius:9px;background:#204d3d;color:#fff;font:600 16px Arial;padding:14px;margin-top:10px;cursor:pointer}[hidden]{display:none}</style></head>
-<body><main><img src="icon.png" alt=""><h1>Connexion</h1><p id="msg">Chargement…</p><form id="pair" hidden><input id="name" maxlength="30" aria-label="Nom de cette machine" autocomplete="off"><input id="pin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN super admin" aria-label="PIN super admin" autocomplete="off" hidden><button><i></i>Se connecter</button><button id="mine" type="button" hidden>C’est le Mac du super admin</button></form><div id="wait" hidden><b id="num"></b><button id="cancel" type="button">Annuler la demande</button></div></main>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f5ef;color:#252c27;font:15px/1.5 "Segoe UI",Arial,sans-serif}main{width:min(360px,88vw)}img{width:84px;border-radius:18px;display:block;margin:0 auto 14px}h1{font:normal 27px Georgia,serif;text-align:center;margin:0 0 6px}p{color:#666b62;font-size:14px;text-align:center;margin:0 0 18px;white-space:pre-line}input{width:100%;box-sizing:border-box;border:1px solid #dcdad0;border-radius:9px;padding:13px;font:16px Arial}#num{display:block;text-align:center;font:700 34px Consolas,Menlo,monospace;letter-spacing:.15em}#pin{margin-top:10px}#name{border:1px solid #dcdad0;border-radius:9px;background:#fff;padding:12px 14px;font-weight:600}#name small{display:block;font-weight:400;color:#666b62;margin-top:2px}#cancel,#mine{background:none;color:#666b62;font-weight:400;font-size:13px}button i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e41e3f;margin-right:9px;box-shadow:0 0 0 2px #ffffff55}button{width:100%;border:0;border-radius:9px;background:#204d3d;color:#fff;font:600 16px Arial;padding:14px;margin-top:10px;cursor:pointer}[hidden]{display:none}</style></head>
+<body><main><img src="icon.png" alt=""><h1>Connexion</h1><p id="msg">Chargement…</p><form id="pair" hidden><div id="name"></div><input id="pin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN super admin" aria-label="PIN super admin" autocomplete="off" hidden><button id="go"><i></i>Se connecter</button><button id="mine" type="button" hidden>C’est le Mac du super admin</button></form><div id="wait" hidden><b id="num"></b><button id="cancel" type="button">Annuler la demande</button></div></main>
 <script>
 (()=>{
 "use strict";
@@ -15,11 +15,19 @@ const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(
 function post(){try{const d=JSON.parse(localStorage.getItem(POST));if(d?.id&&d?.name)return d}catch{}return {id:Array.from(crypto.getRandomValues(new Uint8Array(5)),b=>(b%36).toString(36)).join(""),name:type==="Windows"?"PC Windows":type==="Autre"?"Poste":type}}
 // Appli de bureau du Mac : identifiant du matériel, le même après une réinstallation.
 const hard=()=>Promise.resolve(window.FacturationBureau?.machine?.()).catch(()=>"").then(x=>x||"");
-const mineCall=async(pin,name)=>{
- const d=post(),mac=await hard();if(name)d.name=name;link={u:URL_NET,k:hex(32),v2:1,adm:1};
- try{const go=()=>call({op:"mac",mac,pin,id:d.id,name:d.name,type});try{await go()}catch(x){if(x.message!=="identifiant")throw x;d.id=hex(4).slice(0,7);await go()}
+const mineCall=async pin=>{
+ const mac=await hard();await info();const d=named();link={u:URL_NET,k:hex(32),v2:1,adm:1};
+ try{const go=()=>call({op:"mac",mac,pin,id:d.id,name:d.name,type,...who});try{await go()}catch(x){if(x.message!=="identifiant")throw x;d.id=hex(4).slice(0,7);await go()}
   if(mac)link.m=1;localStorage.setItem(POST,JSON.stringify({id:d.id,name:d.name}));keep()}catch(x){link=null;throw x}
 };
+// Nom et adresse de la machine, lus par l'appli : personne ne les saisit.
+let who={pc:"",adr:""};
+const info=async()=>{
+ try{const n=window.AppNatif;if(n?.nom)return who={pc:n.nom(),adr:n.identifiant()};const i=await window.FacturationBureau?.info?.();if(i?.pc)return who=i}catch(e){}
+ return who={pc:/^iP/.test(type)?type:"",adr:""}
+};
+const known=()=>/^iP/.test(type)||!!(who.pc&&who.adr);
+function named(){const d=post();if(who.pc&&who.adr&&d.name!==who.pc.slice(0,30)){d.name=who.pc.slice(0,30);localStorage.setItem(POST,JSON.stringify(d))}return d}
 async function lost(note){if(type==="Mac"&&await hard())try{await mineCall();return start()}catch(e){}ask(note||"")}
 async function call(body){
  const stop=new AbortController(),t=setTimeout(()=>stop.abort(),60000);
@@ -61,20 +69,24 @@ function show(html,v){
 }
 async function start(){
  if(link.p)return waiting();
- if(!link.v2)try{const d=post(),fresh=hex(32);await call({op:"upgrade",id:d.id,name:d.name,type,fresh});link={u:URL_NET,k:fresh,v2:1};keep()}catch(e){if(e.refused||e.message==="identifiant"){drop();return lost()}}
+ await info();named();
+ if(!link.v2)try{const d=post(),fresh=hex(32);await call({op:"upgrade",id:d.id,name:d.name,type,fresh,...who});link={u:URL_NET,k:fresh,v2:1};keep()}catch(e){if(e.refused||e.message==="identifiant"){drop();return lost()}}
  if(link.v2&&!link.m)hard().then(mac=>mac&&call({op:"bind",mac}).then(()=>{link.m=1;keep()})).catch(()=>{});
+ if(link.v2&&who.adr&&link.i!==who.pc+who.adr)call({op:"ident",...who}).then(()=>{link.i=who.pc+who.adr;keep()}).catch(()=>{});
  const saved=await (await store).match("outil").catch(()=>null);
  if(saved)return show(await saved.text(),saved.headers.get("x-version"));
  say("Premier chargement de l’outil…");
  try{const o=await download();show(o.html,o.version)}catch(e){if(e.refused){drop();lost(e.message)}else{say("Connexion au Drive impossible pour l’instant.\n"+(e.message||""));setTimeout(start,8000)}}
 }
-function ask(note){
- const d=post();say(note||"Cette machine n’est pas connectée au réseau. Envoyez une demande au super admin.");$("wait").hidden=true;$("pair").hidden=false;$("name").value=d.name;$("pin").hidden=true;$("pin").value="";$("mine").hidden=type!=="Mac";
- $("mine").onclick=()=>{$("mine").hidden=true;$("pin").hidden=false;$("pin").focus();say("Entrez votre PIN de super admin.")};
- $("pair").onsubmit=async e=>{e.preventDefault();const b=$("pair").querySelector("button");b.disabled=true;d.name=$("name").value.trim()||d.name;
-  if(!$("pin").hidden){try{await mineCall($("pin").value.trim(),d.name);await start()}catch(x){say(x.message)}finally{b.disabled=false}return}
+async function ask(note){
+ await info();const d=named();$("wait").hidden=true;$("pair").hidden=false;$("pin").hidden=true;$("pin").value="";$("mine").hidden=type!=="Mac";$("go").hidden=$("name").hidden=!known();
+ say(note||(known()?"Cette machine n’est pas connectée au réseau. Envoyez une demande au super admin.":"Pour vous connecter, installez l’appli Facturation. Elle envoie le nom et l’adresse de la machine avec la demande, ce qu’un navigateur ne peut pas faire."));
+ if(known()){const s=document.createElement("small");s.textContent=/^iP/.test(type)?"Adresse MAC non communiquée par l’"+type:(type==="Android"?"Identifiant Android ":"Adresse MAC ")+who.adr;$("name").replaceChildren(who.pc||d.name,s)}
+ $("mine").onclick=()=>{$("mine").hidden=true;$("pin").hidden=$("go").hidden=false;$("pin").focus();say("Entrez votre PIN de super admin.")};
+ $("pair").onsubmit=async e=>{e.preventDefault();const b=$("go");b.disabled=true;
+  if(!$("pin").hidden){try{await mineCall($("pin").value.trim());await start()}catch(x){say(x.message)}finally{b.disabled=false}return}
   link={u:URL_NET,k:hex(32),v2:1,p:1};
-  try{let o;try{o=await call({op:"join",id:d.id,name:d.name,type})}catch(x){if(x.message!=="identifiant")throw x;d.id=hex(4).slice(0,7);o=await call({op:"join",id:d.id,name:d.name,type})}
+  try{let o;try{o=await call({op:"join",id:d.id,name:d.name,type,...who})}catch(x){if(x.message!=="identifiant")throw x;d.id=hex(4).slice(0,7);o=await call({op:"join",id:d.id,name:d.name,type,...who})}
    link.c=o.code;localStorage.setItem(POST,JSON.stringify({id:d.id,name:d.name}));keep();waiting()}catch(x){link=null;say("Demande non envoyée. "+x.message)}finally{b.disabled=false}}
 }
 let poll=0;
