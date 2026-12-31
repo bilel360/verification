@@ -13,37 +13,26 @@ jobs:
           python3 - <<'E'
           import base64, hashlib, json, os, urllib.request
           sha = lambda b: hashlib.sha256(b).hexdigest()
-          p = 'app/index.html'
-          h = open(p, encoding='utf8').read()
-          for a, b in [
-              ('<title>Connexion</title>', '<title>Facturation HZ</title><meta property="og:title" content="Facturation HZ"><meta property="og:description" content="Installer l’appli"><meta property="og:type" content="website"><meta property="og:image" content="https://bilel360.github.io/verification/app/icon.png"><meta name="twitter:card" content="summary">'),
-              ('<button id="mine" type="button" hidden>', '<a id="get" href="../hz/" hidden>Installer l’appli</a><button id="mine" type="button" hidden>'),
-              ('#cancel,#mine{', '#get{display:block;text-align:center;border-radius:9px;background:#204d3d;color:#fff;font-weight:600;padding:14px;text-decoration:none}#cancel,#mine{'),
-              ('$("go").hidden=$("name").hidden=!known();', '$("go").hidden=$("name").hidden=!known();$("get").hidden=known();'),
-          ]:
-              assert h.count(a) == 1, a
-              h = h.replace(a, b)
-          assert sha(h.encode()) == 'c9928b601a2463c838ebf1944146c2ef9903541d1aead64fcf3cb1b9b7e2824f', 'contenu inattendu'
-          open(p, 'w', encoding='utf8').write(h)
-          hz = r'''<!doctype html>
-          <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Facturation HZ</title><meta property="og:title" content="Facturation HZ"><meta property="og:description" content="Installer l’appli"><meta property="og:type" content="website"><meta property="og:image" content="https://bilel360.github.io/verification/app/icon.png"><meta name="twitter:card" content="summary"><link rel="icon" href="../app/icon.png"><link rel="apple-touch-icon" href="../app/icon.png"><meta name="theme-color" content="#163a2d">
-          <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f5ef;color:#252c27;font:16px/1.5 "Segoe UI",Arial,sans-serif;padding:24px;box-sizing:border-box}main{width:min(400px,100%);text-align:center}img{width:112px;border-radius:25px;box-shadow:0 12px 30px #163a2d40}h1{font:normal 31px Georgia,serif;color:#204d3d;margin:16px 0 4px}p{color:#666b62;margin:0 0 20px}a.b{display:block;background:#204d3d;color:#fff;text-decoration:none;font-weight:600;border-radius:11px;padding:15px}ol{text-align:left;padding-left:22px;color:#4d574f;font-size:15px}li{margin:9px 0}section{margin-top:8px}[hidden]{display:none}</style></head>
-          <body><main><img src="../app/icon.png" alt=""><h1>Facturation HZ</h1><p id="t">Installer l’appli</p>
-          <section id="android" hidden><a class="b" href="../app/Facturation.apk" download="Facturation HZ.apk">Installer sur Android</a><ol><li>Ouvrez le fichier téléchargé et touchez « Installer ».</li><li>Si le téléphone le demande, autorisez l’installation depuis ce navigateur.</li><li>Sur Samsung, si l’installation est bloquée : Paramètres, Sécurité et confidentialité, Bloqueur automatique. Réactivez-le après.</li><li>Ouvrez l’appli et touchez « Se connecter ».</li></ol></section>
-          <section id="ios" hidden><a class="b" href="../app/">Ouvrir l’appli</a><ol><li>Ouvrez cette page dans Safari, puis touchez le bouton ci-dessus.</li><li>Touchez Partager, puis « Sur l’écran d’accueil ».</li><li>Ouvrez l’appli depuis sa nouvelle icône et touchez « Se connecter ».</li></ol></section>
-          <section id="pc" hidden><p>Ouvrez ce lien sur votre téléphone. Pour un ordinateur, demandez l’installateur à la personne qui vous a envoyé le lien.</p></section></main>
-          <script>const u=navigator.userAgent;document.getElementById(/Android/.test(u)?"android":/iPhone|iPad/.test(u)||/Macintosh/.test(u)&&navigator.maxTouchPoints>1?"ios":"pc").hidden=false</script></body></html>
-          '''
-          assert sha(hz.encode()) == 'cbefbc823df4c076599ae1284978c28a6bc5f142d92b2418d2c58d50830b096f', 'page inattendue'
-          os.makedirs('hz', exist_ok=True)
-          open('hz/index.html', 'w', encoding='utf8').write(hz)
+          rd = lambda p: open(p, encoding='utf8').read()
+          def wr(p, t, h=None):
+              assert h is None or sha(t.encode()) == h, 'contenu inattendu : ' + p
+              os.makedirs(os.path.dirname(p), exist_ok=True)
+              open(p, 'w', encoding='utf8').write(t)
           q = urllib.request.Request('https://script.google.com/macros/s/AKfycbzR5B4ZQkpfd59exJFmHb-p42TaJB8SC_-TXQ9R3lMEk_Nm9r6O3YwL-6rlulfM2lCh/exec', data=json.dumps({'op': 'icone', 'f': 'apk'}).encode(), headers={'Content-Type': 'text/plain'})
           apk = base64.b64decode(json.load(urllib.request.urlopen(q, timeout=90))['png'])
-          assert sha(apk) == '7146a9e490b5ee7b48467c574b7ccb00c87ecbef32e7e375f867f43fa9d1a74e', 'appli inattendue'
+          assert sha(apk) == '8ad43d66473c54460ee40d55b1f431ebb30cb1b28fe73ffd57b9ff0b6fd089ff', 'appli inattendue'
+          h = rd('app/index.html').replace('Facturation HZ', 'Facturation HN').replace('href="../hz/"', 'href="../hn/"').replace('web-app-title" content="Facturation"', 'web-app-title" content="Facturation HN"')
+          wr('app/index.html', h, 'aa1cfb3b4251b5667019dac533c4849aeb744011df6497e227a216a4aeefe71f')
+          wr('hn/index.html', rd('hz/index.html').replace('Facturation HZ', 'Facturation HN'), '14a88d9c3d3a933f5a2ea640ca517219f60d0524b30b2b168409dd8fa0302712')
+          wr('hz/index.html', '''<!doctype html><meta charset="utf-8"><title>Facturation HN</title><meta http-equiv="refresh" content="0;url=../hn/"><a href="../hn/">Facturation HN</a>
+          ''')
+          m = json.loads(rd('app/manifest.webmanifest'))
+          m['name'] = m['short_name'] = 'Facturation HN'
+          wr('app/manifest.webmanifest', json.dumps(m, ensure_ascii=False))
           open('app/Facturation.apk', 'wb').write(apk)
           E
           git config user.name icon
           git config user.email icon@users.noreply.github.com
-          git add app hz
-          git commit -m "Page d'installation"
+          git add app hn hz
+          git commit -m "Facturation HN"
           git push
