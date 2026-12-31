@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>Connexion</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Facturation"><meta name="theme-color" content="#204d3d">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f5ef;color:#252c27;font:15px/1.5 "Segoe UI",Arial,sans-serif}main{width:min(360px,88vw)}img{width:84px;border-radius:18px;display:block;margin:0 auto 14px}h1{font:normal 27px Georgia,serif;text-align:center;margin:0 0 6px}p{color:#666b62;font-size:14px;text-align:center;margin:0 0 18px;white-space:pre-line}textarea{width:100%;box-sizing:border-box;border:1px solid #dcdad0;border-radius:9px;padding:12px;font:16px monospace;height:84px;resize:none}button{width:100%;border:0;border-radius:9px;background:#204d3d;color:#fff;font:600 16px Arial;padding:14px;margin-top:10px;cursor:pointer}[hidden]{display:none}</style></head>
+<body><main><img src="icon.png" alt=""><h1>Connexion</h1><p id="msg">Chargement…</p><form id="pair" hidden><textarea id="code" placeholder="Code de connexion" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea><button>Connecter cet appareil</button></form></main>
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id),LINK="facturation.lien",say=t=>{if($("msg"))$("msg").textContent=t};
+const store=caches.open("facturation-appli");
+let link=null;try{link=JSON.parse(localStorage.getItem(LINK))}catch{}
+function readCode(t){try{const o=JSON.parse(atob(t.trim().split("#").pop().replace(/\s/g,"").replaceAll("-","+").replaceAll("_","/")));return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(o.u)&&typeof o.k==="string"||new URL(o.u).hostname==="localhost"?{u:o.u,k:o.k}:null}catch{return null}}
+async function call(body){
+ const stop=new AbortController(),t=setTimeout(()=>stop.abort(),60000);
+ try{const r=await fetch(link.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({...body,key:link.k}),signal:stop.signal}),o=await r.json();if(o.error)throw Object.assign(Error(o.error==="cle"?"Code de connexion refusé.":o.error),{refused:o.error==="cle"});return o}finally{clearTimeout(t)}
+}
+/* Le dossier « Donnees partagees » du Drive, présenté comme un dossier local. */
+const files=new Map();
+const handle=name=>({name,kind:"file",
+ async getFile(){const f=files.get(name);if(!f)throw new DOMException("","NotFoundError");return {lastModified:f.m,size:f.s,text:async()=>f.t}},
+ async createWritable(){let text="";return {write:async t=>{text+=t},close:async()=>{const r=await call({op:"write",name,text});files.set(name,{m:r.m,s:r.s,t:text})},abort:async()=>{}}}});
+async function refresh(){
+ const known={};for(const [n,f] of files)known[n]=f.m+":"+f.s;
+ const o=await call({op:"sync",known});for(const n of files.keys())if(!o.files[n])files.delete(n);
+ for(const n in o.files){const [m,s]=o.files[n],f=files.get(n);if(n in o.changed)files.set(n,{m,s,t:o.changed[n]});else if(f){f.m=m;f.s=s}}
+ if(o.app)version(o.app)
+}
+window.FacturationDrive={name:"Donnees partagees",kind:"directory",
+ async *entries(){await refresh();for(const n of [...files.keys()])yield [n,handle(n)]},
+ async *keys(){for await(const [n] of this.entries())yield n},
+ async getFileHandle(n,o){if(!o?.create&&!files.has(n))throw new DOMException("","NotFoundError");return handle(n)},
+ pairing:()=>btoa(JSON.stringify(link)),forget(){localStorage.removeItem(LINK);location.replace(location.pathname)}};
+/* Version de l'outil : celle du Drive, gardée ici pour ouvrir vite et hors connexion. */
+let current="",loading=false,touched=Date.now(),ready=false;
+async function download(){const o=await call({op:"app"});if(!/<!doctype html>/i.test(o.html.slice(0,60))||!o.html.includes("FacturationStore")||!o.html.trimEnd().endsWith("</html>"))throw Error("Fichier incomplet dans le Drive.");await (await store).put("outil",new Response(o.html,{headers:{"x-version":o.version}}));return o}
+async function version(v){
+ if(v===current||loading||!current)return;loading=true;
+ try{await download();ready=true}catch(e){console.warn(e)}finally{loading=false}
+}
+// Recharge dès que personne ne tape ; les brouillons sont déjà enregistrés.
+setInterval(()=>{if(ready&&(document.hidden||Date.now()-touched>20000)&&!document.querySelector("dialog[open]")){ready=false;location.reload()}},3000);
+window.appTouched=()=>{touched=Date.now()};
+function show(html,v){
+ current=v;
+ const head=[...document.head.querySelectorAll("link,meta[name^=apple],meta[name^=mobile],meta[name=theme-color],meta[name=robots]")].map(e=>e.outerHTML).join("");
+ document.open();document.write(html.replace("<head>",()=>"<head>"+head).replace('content="width=device-width, initial-scale=1"','content="width=device-width, initial-scale=1, viewport-fit=cover"'));document.close();
+ for(const e of ["pointerdown","keydown","input"])addEventListener(e,window.appTouched,true)
+}
+async function start(){
+ const saved=await (await store).match("outil").catch(()=>null);
+ if(saved)return show(await saved.text(),saved.headers.get("x-version"));
+ say("Premier chargement de l’outil…");
+ try{const o=await download();show(o.html,o.version)}catch(e){if(e.refused){localStorage.removeItem(LINK);link=null;ask(e.message)}else{say("Connexion au Drive impossible pour l’instant.\n"+(e.message||""));setTimeout(start,8000)}}
+}
+function ask(note){say((note?note+"\n":"")+"Collez votre code de connexion.");$("pair").hidden=false;
+ $("pair").onsubmit=e=>{e.preventDefault();const c=readCode($("code").value);if(!c){say("Ce code n’est pas valide. Copiez-le en entier.");return}link=c;localStorage.setItem(LINK,JSON.stringify(c));$("pair").hidden=true;start()}}
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+navigator.storage?.persist?.();
+link?start():ask("")
+})()
+</script></body></html>
