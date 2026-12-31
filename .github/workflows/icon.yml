@@ -10,10 +10,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          mkdir -p app
-          echo 'iVBORw0KGgoAAAANSUhEUgAAAgAAAAIAAgMAAACJFjxpAAAADFBMVEUgTT359+/Cl0gAAAD2vDsPAAABCUlEQVR42u3dMQqAMBBFwW/wintKL5k2ZZRAhMyrRQa3EVc0kSRJkiRJkiRJkiRJkiRJkiRJknR619xh9eHUz9RRbfcVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAuLP0PcEyAgAAAAAAgCPuB8oIAAAAAAAAAAAAAAAAAAAAAGJnFDsjAAAAAAAAOyMjAAAAAAAAAAAAAAAAAAAAAIidUYbnRfX6W+VGAAAAAAAA8CuA/5gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABIkiRJkiRJkiRJkiRJkiRJkiRJUgcYxwkTHA7diQAAAABJRU5ErkJggg==' | base64 -d > app/icon.png
+          python3 - <<'E'
+          import re, json, base64, hashlib, urllib.request
+          p = 'app/index.html'
+          h = open(p, encoding='utf8').read()
+          def r(a, b, n=1):
+              global h
+              assert h.count(a) == n, a
+              h = h.replace(a, b)
+          r('<input id="name" maxlength="30" aria-label="Nom de cette machine" autocomplete="off">', '<div id="name"></div>')
+          r('<button><i></i>Se connecter</button>', '<button id="go"><i></i>Se connecter</button>')
+          r('#pin{margin-top:10px}', '#pin{margin-top:10px}#name{border:1px solid #dcdad0;border-radius:9px;background:#fff;padding:12px 14px;font-weight:600}#name small{display:block;font-weight:400;color:#666b62;margin-top:2px}')
+          r('async function lost(note)', r'''// Nom et adresse de la machine, lus par l'appli : personne ne les saisit.
+          let who={pc:"",adr:""};
+          const info=async()=>{
+           try{const n=window.AppNatif;if(n?.nom)return who={pc:n.nom(),adr:n.identifiant()};const i=await window.FacturationBureau?.info?.();if(i?.pc)return who=i}catch(e){}
+           return who={pc:/^iP/.test(type)?type:"",adr:""}
+          };
+          const known=()=>/^iP/.test(type)||!!(who.pc&&who.adr);
+          function named(){const d=post();if(who.pc&&who.adr&&d.name!==who.pc.slice(0,30)){d.name=who.pc.slice(0,30);localStorage.setItem(POST,JSON.stringify(d))}return d}
+          async function lost(note)''')
+          r('const mineCall=async(pin,name)=>{\n const d=post(),mac=await hard();if(name)d.name=name;', 'const mineCall=async pin=>{\n const mac=await hard();await info();const d=named();')
+          r('call({op:"mac",mac,pin,id:d.id,name:d.name,type})', 'call({op:"mac",mac,pin,id:d.id,name:d.name,type,...who})')
+          r('async function start(){\n if(link.p)return waiting();\n', 'async function start(){\n if(link.p)return waiting();\n await info();named();\n')
+          r('type,fresh});', 'type,fresh,...who});')
+          r(' const saved=await (await store)', ' if(link.v2&&who.adr&&link.i!==who.pc+who.adr)call({op:"ident",...who}).then(()=>{link.i=who.pc+who.adr;keep()}).catch(()=>{});\n const saved=await (await store)')
+          i = h.index('function ask(note){'); j = h.index(' $("mine").onclick', i)
+          h = h[:i] + r'''async function ask(note){
+           await info();const d=named();$("wait").hidden=true;$("pair").hidden=false;$("pin").hidden=true;$("pin").value="";$("mine").hidden=type!=="Mac";$("go").hidden=$("name").hidden=!known();
+           say(note||(known()?"Cette machine n’est pas connectée au réseau. Envoyez une demande au super admin.":"Pour vous connecter, installez l’appli Facturation. Elle envoie le nom et l’adresse de la machine avec la demande, ce qu’un navigateur ne peut pas faire."));
+           if(known()){const s=document.createElement("small");s.textContent=/^iP/.test(type)?"Adresse MAC non communiquée par l’"+type:(type==="Android"?"Identifiant Android ":"Adresse MAC ")+who.adr;$("name").replaceChildren(who.pc||d.name,s)}
+          ''' + h[j:]
+          r('$("pin").hidden=false;$("pin").focus();', '$("pin").hidden=$("go").hidden=false;$("pin").focus();')
+          r('const b=$("pair").querySelector("button");b.disabled=true;d.name=$("name").value.trim()||d.name;', 'const b=$("go");b.disabled=true;')
+          r('await mineCall($("pin").value.trim(),d.name)', 'await mineCall($("pin").value.trim())')
+          r('call({op:"join",id:d.id,name:d.name,type})', 'call({op:"join",id:d.id,name:d.name,type,...who})', 2)
+          assert hashlib.sha256(h.encode()).hexdigest() == '708dbb968ce7012ea5b566052e9cbe959f44a98b22fb88ad604b9d66b5f2cd01', 'contenu inattendu'
+          u = re.search(r'URL_NET="([^"]+)"', h)[1]
+          o = json.load(urllib.request.urlopen(urllib.request.Request(u, b'{"op":"icone"}', {'Content-Type': 'text/plain'}), timeout=60))
+          b = base64.b64decode(o['png'])
+          assert b[:8] == b'\x89PNG\r\n\x1a\n'
+          open('app/icon.png', 'wb').write(b)
+          open(p, 'w', encoding='utf8').write(h)
+          E
           git config user.name icon
           git config user.email icon@users.noreply.github.com
-          git add app/icon.png
-          git commit -m icon
+          git add app
+          git commit -m "Mise a jour"
           git push
